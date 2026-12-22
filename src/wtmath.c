@@ -4,6 +4,16 @@ Copyright (c) 2018, Rafat Hussain
 #include <stdint.h>
 #include "wtmath.h"
 
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L && !defined(__cplusplus)
+#define WAVELIB_RESTRICT restrict
+#elif defined(_MSC_VER) && _MSC_VER >= 1400
+#define WAVELIB_RESTRICT __restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define WAVELIB_RESTRICT __restrict__
+#else
+#define WAVELIB_RESTRICT
+#endif
+
 static int ranges_disjoint(const double *a, int len_a, const double *b, int len_b) {
 	uintptr_t a0 = (uintptr_t)a;
 	uintptr_t a1 = a0 + (uintptr_t)(len_a > 0 ? len_a : 0) * sizeof(double);
@@ -12,12 +22,12 @@ static int ranges_disjoint(const double *a, int len_a, const double *b, int len_
 	return (a1 <= b0) || (b1 <= a0);
 }
 
-static void dwt_interior_unit(const double * restrict inp,
-                              const double * restrict lpd,
-                              const double * restrict hpd,
+static void dwt_interior_unit(const double * WAVELIB_RESTRICT inp,
+                              const double * WAVELIB_RESTRICT lpd,
+                              const double * WAVELIB_RESTRICT hpd,
                               int len_avg,
-                              double * restrict cA,
-                              double * restrict cD,
+                              double * WAVELIB_RESTRICT cA,
+                              double * WAVELIB_RESTRICT cD,
                               int i_start, int i_end, int t_offset) {
 	int i, l;
 
@@ -88,12 +98,12 @@ static void dwt_interior_unit(const double * restrict inp,
 	}
 }
 
-static void idwt_interior_unit(const double * restrict cA,
-                               const double * restrict cD,
-                               const double * restrict lpr,
-                               const double * restrict hpr,
+static void idwt_interior_unit(const double * WAVELIB_RESTRICT cA,
+                               const double * WAVELIB_RESTRICT cD,
+                               const double * WAVELIB_RESTRICT lpr,
+                               const double * WAVELIB_RESTRICT hpr,
                                int l2,
-                               double * restrict X,
+                               double * WAVELIB_RESTRICT X,
                                int i_start, int i_end) {
 	int i, l, k;
 
@@ -171,12 +181,12 @@ static void idwt_interior_unit(const double * restrict cA,
 }
 
 static void modwt_interior_unit(int M,
-                                const double * restrict inp,
-                                const double * restrict filt_l,
-                                const double * restrict filt_h,
+                                const double * WAVELIB_RESTRICT inp,
+                                const double * WAVELIB_RESTRICT filt_l,
+                                const double * WAVELIB_RESTRICT filt_h,
                                 int len_avg,
-                                double * restrict cA,
-                                double * restrict cD,
+                                double * WAVELIB_RESTRICT cA,
+                                double * WAVELIB_RESTRICT cD,
                                 int i_start, int len_cA) {
 	int i, l, k;
 
@@ -255,12 +265,12 @@ static void modwt_interior_unit(int M,
 }
 
 static void imodwt_interior_unit(int M,
-                                 const double * restrict cA,
-                                 const double * restrict cD,
-                                 const double * restrict filt_l,
-                                 const double * restrict filt_h,
+                                 const double * WAVELIB_RESTRICT cA,
+                                 const double * WAVELIB_RESTRICT cD,
+                                 const double * WAVELIB_RESTRICT filt_l,
+                                 const double * WAVELIB_RESTRICT filt_h,
                                  int len_avg,
-                                 double * restrict X,
+                                 double * WAVELIB_RESTRICT X,
                                  int vec_end) {
 	int i, l, k;
 
@@ -331,12 +341,12 @@ static void imodwt_interior_unit(int M,
 }
 
 static void swt_interior_unit(int M, int l2,
-                              const double * restrict inp,
-                              const double * restrict lpd,
-                              const double * restrict hpd,
+                              const double * WAVELIB_RESTRICT inp,
+                              const double * WAVELIB_RESTRICT lpd,
+                              const double * WAVELIB_RESTRICT hpd,
                               int lpd_len,
-                              double * restrict cA,
-                              double * restrict cD,
+                              double * WAVELIB_RESTRICT cA,
+                              double * WAVELIB_RESTRICT cD,
                               int i_start, int i_end) {
 	int i, l, k;
 
