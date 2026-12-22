@@ -726,38 +726,16 @@ static void dwt1(wt_object wt,double *sig,int len_sig, double *cA, double *cD) {
 }
 
 void dwt(wt_object wt,const double *inp) {
-	int i,J,temp_len,iter,N,lp;
+	int i,J,temp_len,iter,N,lp,is_fft;
 	int len_cA;
-	double *orig,*orig2;
+	double *orig,*orig2,*buf_a,*buf_b,*tmp;
 
 	temp_len = wt->siglength;
 	J = wt->J;
 	wt->length[J + 1] = temp_len;
 	wt->outlength = 0;
 	wt->zpad = 0;
-	orig = (double*)malloc(sizeof(double)* temp_len);
-	orig2 = (double*)malloc(sizeof(double)* temp_len);
-	/*
-	if ((temp_len % 2) == 0) {
-	wt->zpad = 0;
-	orig = (double*)malloc(sizeof(double)* temp_len);
-	orig2 = (double*)malloc(sizeof(double)* temp_len);
-	}
-	else {
-	wt->zpad = 1;
-	temp_len++;
-	orig = (double*)malloc(sizeof(double)* temp_len);
-	orig2 = (double*)malloc(sizeof(double)* temp_len);
-	}
-	*/
-
-	for (i = 0; i < wt->siglength; ++i) {
-		orig[i] = inp[i];
-	}
-
-	if (wt->zpad == 1) {
-		orig[temp_len - 1] = orig[temp_len - 2];
-	}
+	is_fft = (!strcmp(wt->cmethod, "fft") || !strcmp(wt->cmethod, "FFT"));
 
 	N = temp_len;
 	lp = wt->wave->lpd_len;
@@ -774,30 +752,61 @@ void dwt(wt_object wt,const double *inp) {
 		wt->outlength += wt->length[0];
 		N = wt->outlength;
 
+		if (!is_fft) {
+			if (J == 0) {
+				return;
+			}
+			if (J == 1) {
+				len_cA = wt->length[1];
+				dwt_per(wt, (double *)inp, temp_len, wt->params, len_cA, wt->params + len_cA);
+				return;
+			}
+			orig = (double*)malloc(sizeof(double) * wt->length[J]);
+			orig2 = (double*)malloc(sizeof(double) * wt->length[J - 1]);
+			buf_a = orig;
+			buf_b = orig2;
+			for (iter = 0; iter < J; ++iter) {
+				len_cA = wt->length[J - iter];
+				N -= len_cA;
+				if (iter == 0) {
+					dwt_per(wt, (double *)inp, temp_len, buf_a, len_cA, wt->params + N);
+				}
+				else if (iter == J - 1) {
+					dwt_per(wt, buf_a, temp_len, wt->params, len_cA, wt->params + N);
+				}
+				else {
+					dwt_per(wt, buf_a, temp_len, buf_b, len_cA, wt->params + N);
+					tmp = buf_a;
+					buf_a = buf_b;
+					buf_b = tmp;
+				}
+				temp_len = len_cA;
+			}
+			free(orig);
+			free(orig2);
+			return;
+		}
+
+		orig = (double*)malloc(sizeof(double)* temp_len);
+		orig2 = (double*)malloc(sizeof(double)* temp_len);
+		memcpy(orig, inp, sizeof(double) * wt->siglength);
+
 		for (iter = 0; iter < J; ++iter) {
 			len_cA = wt->length[J - iter];
 			N -= len_cA;
-			if ( !strcmp(wt->cmethod, "fft") || !strcmp(wt->cmethod, "FFT") ) {
-				dwt1(wt, orig, temp_len, orig2, wt->params + N);
-			}
-			else {
-				dwt_per(wt, orig, temp_len, orig2, len_cA, wt->params + N);
-			}
+			dwt1(wt, orig, temp_len, orig2, wt->params + N);
 			temp_len = wt->length[J - iter];
 			if (iter == J - 1) {
-				for (i = 0; i < len_cA; ++i) {
-					wt->params[i] = orig2[i];
-				}
+				memcpy(wt->params, orig2, sizeof(double) * len_cA);
 			}
 			else {
-				for (i = 0; i < len_cA; ++i) {
-					orig[i] = orig2[i];
-				}
+				memcpy(orig, orig2, sizeof(double) * len_cA);
 			}
 		}
+		free(orig);
+		free(orig2);
 	}
 	else if (!strcmp(wt->ext,"sym")) {
-		//printf("\n YES %s \n", wt->ext);
 		i = J;
 		while (i > 0) {
 			N = N + lp - 2;
@@ -810,36 +819,65 @@ void dwt(wt_object wt,const double *inp) {
 		wt->outlength += wt->length[0];
 		N = wt->outlength;
 
+		if (!is_fft) {
+			if (J == 0) {
+				return;
+			}
+			if (J == 1) {
+				len_cA = wt->length[1];
+				dwt_sym(wt, (double *)inp, temp_len, wt->params, len_cA, wt->params + len_cA);
+				return;
+			}
+			orig = (double*)malloc(sizeof(double) * wt->length[J]);
+			orig2 = (double*)malloc(sizeof(double) * wt->length[J - 1]);
+			buf_a = orig;
+			buf_b = orig2;
+			for (iter = 0; iter < J; ++iter) {
+				len_cA = wt->length[J - iter];
+				N -= len_cA;
+				if (iter == 0) {
+					dwt_sym(wt, (double *)inp, temp_len, buf_a, len_cA, wt->params + N);
+				}
+				else if (iter == J - 1) {
+					dwt_sym(wt, buf_a, temp_len, wt->params, len_cA, wt->params + N);
+				}
+				else {
+					dwt_sym(wt, buf_a, temp_len, buf_b, len_cA, wt->params + N);
+					tmp = buf_a;
+					buf_a = buf_b;
+					buf_b = tmp;
+				}
+				temp_len = len_cA;
+			}
+			free(orig);
+			free(orig2);
+			return;
+		}
+
+		orig = (double*)malloc(sizeof(double)* temp_len);
+		orig2 = (double*)malloc(sizeof(double)* temp_len);
+		memcpy(orig, inp, sizeof(double) * wt->siglength);
+
 		for (iter = 0; iter < J; ++iter) {
 			len_cA = wt->length[J - iter];
 			N -= len_cA;
-			if (!strcmp(wt->cmethod, "fft") || !strcmp(wt->cmethod, "FFT")) {
-				dwt1(wt, orig, temp_len, orig2, wt->params + N);
-			}
-			else {
-				dwt_sym(wt, orig, temp_len, orig2, len_cA, wt->params + N);
-			}
+			dwt1(wt, orig, temp_len, orig2, wt->params + N);
 			temp_len = wt->length[J - iter];
 
 			if (iter == J - 1) {
-				for (i = 0; i < len_cA; ++i) {
-					wt->params[i] = orig2[i];
-				}
+				memcpy(wt->params, orig2, sizeof(double) * len_cA);
 			}
 			else {
-				for (i = 0; i < len_cA; ++i) {
-					orig[i] = orig2[i];
-				}
+				memcpy(orig, orig2, sizeof(double) * len_cA);
 			}
 		}
+		free(orig);
+		free(orig2);
 	}
 	else {
 		printf("Signal extension can be either per or sym");
 		exit(-1);
 	}
-
-	free(orig);
-	free(orig2);
 }
 
 static void getDWTRecCoeff(double *coeff, int *length, const char *ctype, const char *ext, int level, int J, double *lpr,
@@ -1718,62 +1756,60 @@ void idwt(wt_object wt, double *dwtop) {
 
 	}
 	else if (!strcmp(wt->ext, "per") && !strcmp(wt->cmethod, "direct")) {
+		int start;
 		app_len = wt->length[0];
 		det_len = wt->length[1];
 		N = 2 * wt->length[J];
 		lf = (wt->wave->lpr_len + wt->wave->hpr_len) / 2;
+		start = lf / 2 - 1;
 
 		X_lp = (double*)malloc(sizeof(double)* (N + 2 * lf - 1));
 		iter = app_len;
 
-		for (i = 0; i < app_len; ++i) {
-			out[i] = wt->output[i];
-		}
-
 		for (i = 0; i < J; ++i) {
-
-			//idwt1(wt, temp, cA_up, out, det_len, wt->output + iter, det_len, X_lp, X_hp, out);
-
-			idwt_per(wt,out, det_len, wt->output + iter, X_lp);
-			for (k = lf/2 - 1; k < 2 * det_len + lf/2 - 1; ++k) {
-			out[k - lf/2 + 1] = X_lp[k];
+			double *cA_in = (i == 0) ? wt->output : out;
+			idwt_per(wt, cA_in, det_len, wt->output + iter, X_lp);
+			if (i == J - 1) {
+				memcpy(dwtop, X_lp + start, sizeof(double) * wt->siglength);
 			}
-
+			else {
+				memcpy(out, X_lp + start, sizeof(double) * (2 * det_len));
+			}
 			iter += det_len;
 			det_len = wt->length[i + 2];
 		}
 
 		free(X_lp);
-
+		free(out);
+		return;
 	}
 	else if (!strcmp(wt->ext, "sym") && !strcmp(wt->cmethod, "direct")) {
+		int start;
 		app_len = wt->length[0];
 		det_len = wt->length[1];
 		N = 2 * wt->length[J] - 1;
 		lf = (wt->wave->lpr_len + wt->wave->hpr_len) / 2;
+		start = lf - 2;
 
 		X_lp = (double*)malloc(sizeof(double)* (N + 2 * lf - 1));
 		iter = app_len;
 
-		for (i = 0; i < app_len; ++i) {
-			out[i] = wt->output[i];
-		}
-
 		for (i = 0; i < J; ++i) {
-
-			//idwt1(wt, temp, cA_up, out, det_len, wt->output + iter, det_len, X_lp, X_hp, out);
-
-			idwt_sym(wt, out, det_len, wt->output + iter, X_lp);
-			for (k = lf-2; k < 2 * det_len; ++k) {
-				out[k - lf + 2] = X_lp[k];
+			double *cA_in = (i == 0) ? wt->output : out;
+			idwt_sym(wt, cA_in, det_len, wt->output + iter, X_lp);
+			if (i == J - 1) {
+				memcpy(dwtop, X_lp + start, sizeof(double) * wt->siglength);
 			}
-
+			else {
+				memcpy(out, X_lp + start, sizeof(double) * (2 * det_len - start));
+			}
 			iter += det_len;
 			det_len = wt->length[i + 2];
 		}
 
 		free(X_lp);
-
+		free(out);
+		return;
 	}
 	else if (!strcmp(wt->ext, "sym") && (!strcmp(wt->cmethod, "fft") || !strcmp(wt->cmethod, "FFT"))) {
 		lf = wt->wave->lpd_len;// lpd and hpd have the same length
@@ -2260,51 +2296,51 @@ static void swt_fft(wt_object wt, const double *inp) {
 }
 
 static void swt_direct(wt_object wt, const double *inp) {
-	int i, J, temp_len, iter, M;
+	int J, temp_len, iter, M, ca_in_out;
 	int lenacc;
-	double  *cA, *cD;
+	double *scratch;
 
 	temp_len = wt->siglength;
 	J = wt->J;
 	wt->length[0] = wt->length[J] = temp_len;
 	wt->outlength = wt->length[J + 1] = (J + 1) * temp_len;
-	M = 1;
 	for (iter = 1; iter < J; ++iter) {
-		M = 2 * M;
 		wt->length[iter] = temp_len;
 	}
 
-
-	cA = (double*)malloc(sizeof(double)* temp_len);
-	cD = (double*)malloc(sizeof(double)* temp_len);
-
-	M = 1;
-
-	for (i = 0; i < temp_len; ++i) {
-		wt->params[i] = inp[i];
+	if (J == 0) {
+		memcpy(wt->params, inp, sizeof(double) * temp_len);
+		return;
+	}
+	if (J == 1) {
+		swt_per(wt, 1, (double *)inp, temp_len, wt->params, temp_len, wt->params + temp_len);
+		return;
 	}
 
+	scratch = (double*)malloc(sizeof(double) * temp_len);
+	M = 1;
 	lenacc = wt->outlength;
+	ca_in_out = (J % 2 == 1);
 
 	for (iter = 0; iter < J; ++iter) {
 		lenacc -= temp_len;
 		if (iter > 0) {
 			M = 2 * M;
 		}
-
-		swt_per(wt, M, wt->params, temp_len, cA, temp_len, cD);
-
-
-		for (i = 0; i < temp_len; ++i) {
-			wt->params[i] = cA[i];
-			wt->params[lenacc + i] = cD[i];
+		if (iter == 0) {
+			swt_per(wt, M, (double *)inp, temp_len, ca_in_out ? wt->params : scratch, temp_len, wt->params + lenacc);
 		}
-
+		else if (ca_in_out) {
+			swt_per(wt, M, wt->params, temp_len, scratch, temp_len, wt->params + lenacc);
+			ca_in_out = 0;
+		}
+		else {
+			swt_per(wt, M, scratch, temp_len, wt->params, temp_len, wt->params + lenacc);
+			ca_in_out = 1;
+		}
 	}
 
-	free(cA);
-	free(cD);
-
+	free(scratch);
 }
 
 
@@ -2632,44 +2668,12 @@ void iswt(wt_object wt, double *swtop) {
 	free(det2);
 }
 
-static void modwt_per(wt_object wt, int M, double *inp, double *cA, int len_cA, double *cD) {
-	int l, i, t, len_avg;
-	double s;
-	double *filt;
-	len_avg = wt->wave->lpd_len;
-
-	filt = (double*)malloc(sizeof(double)* 2 * len_avg);
-	s = sqrt(2.0);
-	for (i = 0; i < len_avg; ++i) {
-		filt[i] = wt->wave->lpd[i] / s;
-		filt[len_avg + i] = wt->wave->hpd[i] / s;
-	}
-
-	for (i = 0; i < len_cA; ++i) {
-		t = i;
-		cA[i] = filt[0] * inp[t];
-		cD[i] = filt[len_avg] * inp[t];
-		for (l = 1; l < len_avg; l++) {
-			t -= M;
-			while (t >= len_cA) {
-				t -= len_cA;
-			}
-			while (t < 0) {
-				t += len_cA;
-			}
-
-			cA[i] += filt[l] * inp[t];
-			cD[i] += filt[len_avg + l] * inp[t];
-
-		}
-	}
-	free(filt);
-}
-
 static void modwt_direct(wt_object wt, const double *inp) {
-	int i, J, temp_len, iter, M;
+	int i, J, temp_len, iter, M, len_avg, ca_in_out;
 	int lenacc;
-	double  *cA, *cD;
+	double s;
+	double filt_stack[128];
+	double *filt, *scratch;
 
 	if (strcmp(wt->ext, "per")) {
 		printf("MODWT direct method only uses periodic extension per. \n");
@@ -2681,43 +2685,66 @@ static void modwt_direct(wt_object wt, const double *inp) {
 	J = wt->J;
 	wt->length[0] = wt->length[J] = temp_len;
 	wt->outlength = wt->length[J + 1] = (J + 1) * temp_len;
-	M = 1;
 	for (iter = 1; iter < J; ++iter) {
-		M = 2 * M;
 		wt->length[iter] = temp_len;
 	}
 
-
-	cA = (double*)malloc(sizeof(double)* temp_len);
-	cD = (double*)malloc(sizeof(double)* temp_len);
-
-	M = 1;
-
-	for (i = 0; i < temp_len; ++i) {
-		wt->params[i] = inp[i];
+	if (J == 0) {
+		memcpy(wt->params, inp, sizeof(double) * temp_len);
+		return;
 	}
 
+	len_avg = wt->wave->lpd_len;
+	if (len_avg <= 64) {
+		filt = filt_stack;
+	}
+	else {
+		filt = (double*)malloc(sizeof(double) * 2 * len_avg);
+	}
+	s = sqrt(2.0);
+	for (i = 0; i < len_avg; ++i) {
+		filt[i] = wt->wave->lpd[i] / s;
+		filt[len_avg + i] = wt->wave->hpd[i] / s;
+	}
+
+	if (J == 1) {
+		modwt_per_stride(1, (double *)inp, temp_len, filt, len_avg, wt->params, temp_len, wt->params + temp_len, 1, 1);
+		if (filt != filt_stack) {
+			free(filt);
+		}
+		return;
+	}
+
+	scratch = (double*)malloc(sizeof(double) * temp_len);
+	M = 1;
 	lenacc = wt->outlength;
+	ca_in_out = (J % 2 == 1);
 
 	for (iter = 0; iter < J; ++iter) {
 		lenacc -= temp_len;
 		if (iter > 0) {
 			M = 2 * M;
 		}
-
-		modwt_per(wt, M, wt->params, cA, temp_len, cD);
-
-
-		for (i = 0; i < temp_len; ++i) {
-			wt->params[i] = cA[i];
-			wt->params[lenacc + i] = cD[i];
+		if (iter == 0) {
+			modwt_per_stride(M, (double *)inp, temp_len, filt, len_avg,
+			                 ca_in_out ? wt->params : scratch, temp_len, wt->params + lenacc, 1, 1);
 		}
-
+		else if (ca_in_out) {
+			modwt_per_stride(M, wt->params, temp_len, filt, len_avg,
+			                 scratch, temp_len, wt->params + lenacc, 1, 1);
+			ca_in_out = 0;
+		}
+		else {
+			modwt_per_stride(M, scratch, temp_len, filt, len_avg,
+			                 wt->params, temp_len, wt->params + lenacc, 1, 1);
+			ca_in_out = 1;
+		}
 	}
 
-	free(cA);
-	free(cD);
-
+	free(scratch);
+	if (filt != filt_stack) {
+		free(filt);
+	}
 }
 
 static void modwt_fft(wt_object wt, const double *inp) {
@@ -3176,75 +3203,69 @@ void imodwt_fft(wt_object wt, double *oup) {
 }
 
 
-static void imodwt_per(wt_object wt,int M, double *cA, int len_cA, double *cD, double *X) {
-	int len_avg, i, l, t;
+static void imodwt_direct(wt_object wt, double *dwtop) {
+	int N, iter, i, J, len_avg, dst_is_out;
+	int lenacc, M;
 	double s;
-	double *filt;
-	len_avg = wt->wave->lpd_len;
+	double filt_stack[128];
+	double *filt, *scratch;
 
-	filt = (double*)malloc(sizeof(double)* 2 * len_avg);
+	N = wt->siglength;
+	J = wt->J;
+	if (J == 0) {
+		memcpy(dwtop, wt->output, sizeof(double) * N);
+		return;
+	}
+
+	len_avg = wt->wave->lpd_len;
+	if (len_avg <= 64) {
+		filt = filt_stack;
+	}
+	else {
+		filt = (double*)malloc(sizeof(double) * 2 * len_avg);
+	}
 	s = sqrt(2.0);
 	for (i = 0; i < len_avg; ++i) {
 		filt[i] = wt->wave->lpd[i] / s;
 		filt[len_avg + i] = wt->wave->hpd[i] / s;
 	}
 
-
-	for (i = 0; i < len_cA; ++i) {
-		t = i;
-		X[i] = (filt[0] * cA[t]) + (filt[len_avg] * cD[t]);
-		for (l = 1; l < len_avg; l++) {
-			t += M;
-			while (t >= len_cA) {
-				t -= len_cA;
-			}
-			while (t < 0) {
-				t += len_cA;
-			}
-
-			X[i] += (filt[l] * cA[t]) + (filt[len_avg + l] * cD[t]);
-
+	if (J == 1) {
+		imodwt_per_stride(1, wt->output, N, wt->params + N, filt, len_avg, dwtop, 1, 1);
+		if (filt != filt_stack) {
+			free(filt);
 		}
+		return;
 	}
-	free(filt);
-}
 
-static void imodwt_direct(wt_object wt, double *dwtop) {
-	int N, iter, i, J, j;
-	int lenacc,M;
-	double *X;
-
-	N = wt->siglength;
-	J = wt->J;
 	lenacc = N;
 	M = (int)pow(2.0, (double)J - 1.0);
-	//M = 1;
-	X = (double*)malloc(sizeof(double)* N);
-
-	for (i = 0; i < N; ++i) {
-		dwtop[i] = wt->output[i];
-	}
+	scratch = (double*)malloc(sizeof(double) * N);
+	dst_is_out = (J % 2 == 1);
 
 	for (iter = 0; iter < J; ++iter) {
 		if (iter > 0) {
 			M = M / 2;
 		}
-		imodwt_per(wt, M, dwtop, N, wt->params + lenacc, X);
-		/*
-		for (j = lf - 1; j < N; ++j) {
-			dwtop[j - lf + 1] = X[j];
+		if (iter == 0) {
+			imodwt_per_stride(M, wt->output, N, wt->params + lenacc, filt, len_avg,
+			                  dst_is_out ? dwtop : scratch, 1, 1);
 		}
-		for (j = 0; j < lf - 1; ++j) {
-			dwtop[N - lf + 1 + j] = X[j];
+		else if (dst_is_out) {
+			imodwt_per_stride(M, dwtop, N, wt->params + lenacc, filt, len_avg, scratch, 1, 1);
+			dst_is_out = 0;
 		}
-		*/
-		for (j = 0; j < N; ++j) {
-			dwtop[j] = X[j];
+		else {
+			imodwt_per_stride(M, scratch, N, wt->params + lenacc, filt, len_avg, dwtop, 1, 1);
+			dst_is_out = 1;
 		}
-
 		lenacc += N;
 	}
-	free(X);
+
+	free(scratch);
+	if (filt != filt_stack) {
+		free(filt);
+	}
 }
 
 void imodwt(wt_object wt, double *oup) {
