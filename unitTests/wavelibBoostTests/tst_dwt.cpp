@@ -1176,7 +1176,37 @@ void RBiorCoefTests()
     }
 }
 
+static void WTREEAnalysisTest() {
+	const int N = 35;
+	double input[N];
+	for (int i = 0; i < N; ++i) {
+		input[i] = i - 10.0;
+	}
+
+	wave_object wave = wave_init("db4");
+	wtree_object tree = wtree_init(wave, N, 2);
+	wt_object reference = wt_init(wave, "dwt", N, 1);
+	wtree(tree, input);
+	dwt(reference, input);
+
+	int len = getWTREENodelength(tree, 1);
+	std::vector<double> node(len);
+	for (int band = 0; band < 2; ++band) {
+		getWTREECoeffs(tree, 1, band, &node[0], len);
+		for (int i = 0; i < len; ++i) {
+			if (!(fabs(node[i] - reference->output[band * len + i]) <= 1e-12)) {
+				printf("WTREE analysis disagrees with DWT\n");
+				exit(-1);
+			}
+		}
+	}
+	wt_free(reference);
+	wtree_free(tree);
+	wave_free(wave);
+}
+
 int main() {
+	WTREEAnalysisTest();
 	printf("Running Unit Tests : \n \n");
 	printf("Running DBCoefTests ... ");
 	DBCoefTests();
